@@ -100,6 +100,10 @@ def make_post(name):
     # file ka naam hi topic hai; camera jaise naam (IMG_1234) par upar wali list chalegi
     if not name or re.match(r"(?i)(img|dsc|vid|pxl|mov|whatsapp|screenshot|[0-9])", name):
         name = TOPICS[TODAY.toordinal() % len(TOPICS)]
+    else:
+        # "Civil Construction12" ya "Bed-room-interior" jaise naam saaf karo
+        name = re.sub(r"[\s_\-]*\(?\d+\)?$", "", name.replace("-", " ").replace("_", " ")).strip() \
+            or TOPICS[TODAY.toordinal() % len(TOPICS)]
     content = write_content(name)
     # Instagram ek post mein 5 se zyada hashtag nahi leta
     tags = list(dict.fromkeys(["#SanyogeetaBuild"] + [hashtag(t) for t in content["hashtags"]]))
