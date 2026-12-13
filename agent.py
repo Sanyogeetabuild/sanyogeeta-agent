@@ -46,11 +46,11 @@ TODAY = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=5, minu
 DRY_RUN = os.getenv("DRY_RUN") == "true"
 
 
-def post_json(url, body, headers):
+def post_json(url, body, headers, timeout=90):
     request = urllib.request.Request(
         url, data=json.dumps(body).encode(),
         headers={"Content-Type": "application/json", "User-Agent": "sanyogeeta-agent", **headers})
-    with urllib.request.urlopen(request, timeout=90) as response:
+    with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.load(response)
 
 
@@ -71,16 +71,22 @@ def write_content(topic):
               "(array of 4 relevant hashtags). "
               "No prices, discounts, ratings, guarantees, project counts, awards, certifications, "
               "phone numbers or links. Do not invent facts or claim specific completed projects.")
-    model = os.getenv("GEMINI_MODEL") or "gemini-flash-latest"
-    try:
-        data = post_json(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                         {"contents": [{"parts": [{"text": prompt}]}],
-                          "generationConfig": {"responseMimeType": "application/json"}},
-                         {"x-goog-api-key": key})
-        result = json.loads(data["candidates"][0]["content"]["parts"][0]["text"])
-        content.update({k: result[k] for k in content if result.get(k)})
-    except Exception as error:
-        print("AI content failed, using backup:", error)
+    # Gemini kabhi dheema hota hai: chhota timeout, dobara koshish, phir doosra model
+    models = [os.getenv("GEMINI_MODEL") or "gemini-flash-latest", "gemini-flash-lite-latest"]
+    for model in models:
+        for attempt in (1, 2):
+            try:
+                data = post_json(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                    {"contents": [{"parts": [{"text": prompt}]}],
+                     "generationConfig": {"responseMimeType": "application/json"}},
+                    {"x-goog-api-key": key}, timeout=40)
+                result = json.loads(data["candidates"][0]["content"]["parts"][0]["text"])
+                content.update({k: result[k] for k in content if result.get(k)})
+                return content
+            except Exception as error:
+                print(f"AI content failed ({model}, try {attempt}):", error)
+    print("AI content failed everywhere, using backup")
     return content
 
 
